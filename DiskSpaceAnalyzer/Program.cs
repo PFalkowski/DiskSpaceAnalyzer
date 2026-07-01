@@ -8,14 +8,23 @@ namespace DiskSpaceAnalyzer;
 
 internal static class Program
 {
+    private const int DefaultTopFiles = 10;
+
     private static int Main(string[] args)
     {
         try { Console.OutputEncoding = Encoding.UTF8; } catch { /* redirected output */ }
 
-        var root = ResolveRoot(args);
+        var parsed = ParseArgs(args);
+        if (parsed.ShowHelp)
+        {
+            PrintUsage();
+            return 0;
+        }
+
+        var root = ResolveRoot(parsed.Path);
         if (root is null)
         {
-            Console.WriteLine("Usage: DiskSpaceAnalyzer [path]   (defaults to the current drive)");
+            PrintUsage();
             return 1;
         }
 
@@ -23,9 +32,11 @@ internal static class Program
         Console.WriteLine("(walks the whole tree; a nearly-full drive can take a few minutes)\n");
 
         var progress = new ScanProgress();
+        // Track enough files that the interactive "T" command stays useful, but at least what --top asked for.
+        var topFiles = new TopFilesCollector(Math.Max(parsed.TopN, 100));
         using var cts = new CancellationTokenSource();
         var sw = Stopwatch.StartNew();
-        var scanTask = Task.Run(() => DirectoryScanner.Scan(root, progress, cts.Token), cts.Token);
+        var scanTask = Task.Run(() => DirectoryScanner.Scan(root, progress, topFiles, cts.Token), cts.Token);
 
         // Live progress line, refreshed ~4x/sec until the scan finishes.
         while (!scanTask.IsCompleted)
@@ -45,26 +56,87 @@ internal static class Program
         var tree = scanTask.Result;
         Console.WriteLine($"Done in {sw.Elapsed.AsTime()} — {progress.Files:N0} files in {progress.Directories:N0} folders, "
                           + $"{tree.TotalSize.AsMemory()} total.\n");
+
+        if (parsed.TopMode)
+        {
+            TopFilesReport.Print(topFiles.GetTopSorted(), parsed.TopN, root);
+            return 0;
+        }
+
         Console.WriteLine("Press Enter to explore the biggest folders...");
         Console.ReadLine();
-
-        new TreeNavigator(tree).Run();
+        new TreeNavigator(tree, topFiles.GetTopSorted()).Run();
         return 0;
     }
 
-    private static string? ResolveRoot(string[] args)
+    private sealed record ParsedArgs(string? Path, bool TopMode, int TopN, bool ShowHelp);
+
+    private static ParsedArgs ParseArgs(string[] args)
     {
-        if (args.Length > 0)
+        string? path = null;
+        var topMode = false;
+        var topN = DefaultTopFiles;
+
+        for (var i = 0; i < args.Length; i++)
         {
-            var candidate = args[0];
-            if (Directory.Exists(candidate))
-                return candidate;
-            Console.WriteLine($"Path not found: {candidate}");
+            var a = args[i];
+
+            if (a is "-h" or "--help" or "/?" or "/help")
+                return new ParsedArgs(null, false, topN, ShowHelp: true);
+
+            if (a is "--top" or "-t" or "--biggest")
+            {
+                topMode = true;
+                // Optional following number: "--top 20".
+                if (i + 1 < args.Length && int.TryParse(args[i + 1], out var n))
+                {
+                    topN = n;
+                    i++;
+                }
+            }
+            else if (a.StartsWith("--top=", StringComparison.OrdinalIgnoreCase))
+            {
+                topMode = true;
+                if (int.TryParse(a["--top=".Length..], out var n))
+                    topN = n;
+            }
+            else if (path is null && !a.StartsWith('-'))
+            {
+                path = a;
+            }
+            // Unknown tokens are ignored.
+        }
+
+        if (topN < 1) topN = 1;
+        return new ParsedArgs(path, topMode, topN, ShowHelp: false);
+    }
+
+    private static string? ResolveRoot(string? path)
+    {
+        if (path is not null)
+        {
+            if (Directory.Exists(path))
+                return path;
+            Console.WriteLine($"Path not found: {path}\n");
             return null;
         }
 
         // Default to the drive this tool is running from.
         return Path.GetPathRoot(Environment.CurrentDirectory) ?? "C:\\";
+    }
+
+    private static void PrintUsage()
+    {
+        Console.WriteLine("DiskSpaceAnalyzer - find what's eating your disk space.");
+        Console.WriteLine();
+        Console.WriteLine("Usage: DiskSpaceAnalyzer [path] [--top [N]]");
+        Console.WriteLine();
+        Console.WriteLine("  path        Folder or drive to scan (default: the current drive).");
+        Console.WriteLine($"  --top [N]   Print the N biggest files (default {DefaultTopFiles}) and exit, instead of");
+        Console.WriteLine("              opening the interactive explorer. Aliases: -t, --biggest.");
+        Console.WriteLine("  -h, --help  Show this help.");
+        Console.WriteLine();
+        Console.WriteLine("In the interactive explorer, press T (or T<n>) to list the biggest files anytime.");
     }
 
     private static void PrintProgress(ScanProgress p, TimeSpan elapsed)

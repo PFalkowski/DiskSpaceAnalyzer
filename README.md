@@ -25,6 +25,26 @@ dotnet run --project DiskSpaceAnalyzer -- "C:\"
 It walks the whole tree (a nearly-full 1 TB drive takes a few minutes — this reads the filesystem
 rather than the raw NTFS MFT), showing a live progress line, then drops you into the explorer.
 
+## Find the biggest files
+
+To just list the biggest individual files across a drive/folder and exit — no drilling — use
+`--top` (alias `-t`), optionally with a count (default 10):
+
+```
+dotnet run --project DiskSpaceAnalyzer -- "C:\" --top 20
+```
+
+```
+Biggest 20 file(s) under C:\:
+--------------------------------------------------------------------------------
+ 1.    19.18 GiB  C:\hiberfil.sys
+ 2.     4.20 GiB  C:\Users\me\Downloads\ubuntu.iso
+ ...
+```
+
+The same list is available inside the interactive explorer at any time by pressing `T`
+(or `T<n>`, e.g. `T25`).
+
 ## Exploring
 
 Each screen shows the drive's free space, the current folder's total, and its biggest child
@@ -43,6 +63,7 @@ Commands:
 | `U`     | go up to the parent folder                   |
 | `O`     | reveal the current folder in Explorer        |
 | `O<#>`  | reveal that item (file/folder) in Explorer   |
+| `T`     | list the biggest files on the drive (`T<n>` for a count) |
 | `Q`     | quit                                         |
 
 A `!` after an entry means some items in it could not be read (e.g. access-denied system
@@ -55,6 +76,8 @@ folders); those are skipped and never block the scan.
   no loops or double-counted mounted volumes; all I/O errors are swallowed and flagged.
 - Only **directories** are kept in memory (a full drive has millions of files); a folder's
   immediate files are enumerated on demand when you open it.
+- The biggest-files list is found in the same pass by a bounded min-heap (`TopFilesCollector`)
+  that keeps only the largest N, with a lock-free threshold so small files never take the lock.
 - Human-readable sizes and durations come from the `Extensions.Standard` package
   (`AsMemory()`, `AsTime()`); the spinner/prompt helpers from `ConsoleUserInteractionHelper`.
 

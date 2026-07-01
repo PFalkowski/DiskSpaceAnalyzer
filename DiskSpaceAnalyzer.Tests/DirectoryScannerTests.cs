@@ -92,4 +92,21 @@ public sealed class DirectoryScannerTests : IDisposable
         Assert.Same(root, sub1.Parent);
         Assert.Null(root.Parent);
     }
+
+    [Fact]
+    public void Populates_top_files_collector_across_subdirectories()
+    {
+        WriteFile("a.bin", 100);
+        WriteFile(Path.Combine("sub", "big.bin"), 5000);
+        WriteFile(Path.Combine("sub", "mid.bin"), 800);
+
+        var top = new TopFilesCollector(2);
+        DirectoryScanner.Scan(_root, new ScanProgress(), top);
+
+        var result = top.GetTopSorted();
+        Assert.Equal(2, result.Count);
+        Assert.Equal(5000, result[0].Size);
+        Assert.EndsWith("big.bin", result[0].FullPath);
+        Assert.Equal(800, result[1].Size);
+    }
 }

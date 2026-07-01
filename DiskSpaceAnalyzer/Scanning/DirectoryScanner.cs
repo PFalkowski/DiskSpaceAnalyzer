@@ -12,7 +12,9 @@ namespace DiskSpaceAnalyzer.Scanning;
 public static class DirectoryScanner
 {
     /// <summary>Scans <paramref name="rootPath"/> and returns the populated, size-sorted root node.</summary>
-    public static DirNode Scan(string rootPath, ScanProgress progress, CancellationToken ct = default)
+    /// <param name="topFiles">Optional collector that records the largest individual files seen.</param>
+    public static DirNode Scan(string rootPath, ScanProgress progress, TopFilesCollector? topFiles = null,
+        CancellationToken ct = default)
     {
         var full = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                    + Path.DirectorySeparatorChar;
@@ -22,14 +24,14 @@ public static class DirectoryScanner
 
         // Read the root's own files and immediate subdirectories.
         var subDirInfos = new List<DirectoryInfo>();
-        ScanImmediate(rootInfo, root, subDirInfos, progress);
+        ScanImmediate(rootInfo, root, subDirInfos, progress, topFiles);
 
         // Parallelise across the root's big subtrees (Users, Windows, Program Files, ...).
         var children = new DirNode[subDirInfos.Count];
         var options = new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Environment.ProcessorCount };
         Parallel.For(0, subDirInfos.Count, options, i =>
         {
-            children[i] = ScanRecursive(subDirInfos[i], root, progress, ct);
+            children[i] = ScanRecursive(subDirInfos[i], root, progress, topFiles, ct);
         });
 
         long total = root.OwnFilesSize;
@@ -44,7 +46,8 @@ public static class DirectoryScanner
         return root;
     }
 
-    private static DirNode ScanRecursive(DirectoryInfo dirInfo, DirNode parent, ScanProgress progress, CancellationToken ct)
+    private static DirNode ScanRecursive(DirectoryInfo dirInfo, DirNode parent, ScanProgress progress,
+        TopFilesCollector? topFiles, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var node = new DirNode(dirInfo.FullName, dirInfo.Name, parent);
@@ -55,12 +58,12 @@ public static class DirectoryScanner
             return node;
 
         var subDirInfos = new List<DirectoryInfo>();
-        ScanImmediate(dirInfo, node, subDirInfos, progress);
+        ScanImmediate(dirInfo, node, subDirInfos, progress, topFiles);
 
         long total = node.OwnFilesSize;
         foreach (var sub in subDirInfos)
         {
-            var childNode = ScanRecursive(sub, node, progress, ct);
+            var childNode = ScanRecursive(sub, node, progress, topFiles, ct);
             node.SubDirs.Add(childNode);
             total += childNode.TotalSize;
         }
@@ -73,7 +76,8 @@ public static class DirectoryScanner
     /// <paramref name="node"/>) and collects its immediate subdirectories into
     /// <paramref name="subDirInfos"/>. Any I/O failure flags the node and stops that folder early.
     /// </summary>
-    private static void ScanImmediate(DirectoryInfo dirInfo, DirNode node, List<DirectoryInfo> subDirInfos, ScanProgress progress)
+    private static void ScanImmediate(DirectoryInfo dirInfo, DirNode node, List<DirectoryInfo> subDirInfos,
+        ScanProgress progress, TopFilesCollector? topFiles)
     {
         IEnumerator<FileSystemInfo> e;
         try
@@ -121,6 +125,7 @@ public static class DirectoryScanner
                     }
                     node.OwnFilesSize += length;
                     progress.AddFile(length);
+                    topFiles?.Offer(file.FullName, length);
                 }
             }
         }

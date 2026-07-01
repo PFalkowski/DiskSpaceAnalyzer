@@ -1,5 +1,6 @@
 using DiskSpaceAnalyzer.Model;
 using DiskSpaceAnalyzer.Platform;
+using DiskSpaceAnalyzer.Scanning;
 using Extensions.Standard;
 
 namespace DiskSpaceAnalyzer.Ui;
@@ -13,12 +14,16 @@ public sealed class TreeNavigator
     private const int MaxRows = 30;
     private const int Divider = 78;
 
+    private const int DefaultTopFiles = 10;
+
     private readonly DirNode _root;
     private readonly DriveInfo? _drive;
+    private readonly IReadOnlyList<TopFile> _topFiles;
 
-    public TreeNavigator(DirNode root)
+    public TreeNavigator(DirNode root, IReadOnlyList<TopFile> topFiles)
     {
         _root = root;
+        _topFiles = topFiles;
         try { _drive = new DriveInfo(Path.GetPathRoot(root.FullPath) ?? "C:\\"); }
         catch { _drive = null; }
     }
@@ -63,6 +68,22 @@ public sealed class TreeNavigator
                 {
                     Warn($"'{input}': type O to open this folder, or O followed by a row number (e.g. O3).");
                 }
+                continue;
+            }
+
+            // T / T<n>  -> list the biggest files across the whole scanned root.
+            if (input.StartsWith("t", StringComparison.OrdinalIgnoreCase))
+            {
+                var rest = input[1..].Trim();
+                var n = DefaultTopFiles;
+                if (rest.Length > 0 && (!int.TryParse(rest, out n) || n < 1))
+                {
+                    Warn($"'{input}': type T, or T followed by a count (e.g. T20).");
+                    continue;
+                }
+                TryClear();
+                TopFilesReport.Print(_topFiles, n, _root.FullPath);
+                Pause();
                 continue;
             }
 
@@ -159,7 +180,7 @@ public sealed class TreeNavigator
         }
 
         Console.WriteLine(new string('-', Divider));
-        Console.WriteLine("commands:  <#> enter folder    U up    O reveal folder    O<#> reveal item    Q quit");
+        Console.WriteLine("commands:  <#> open   U up   O / O<#> reveal   T biggest files   Q quit");
     }
 
     private static void TryClear()
