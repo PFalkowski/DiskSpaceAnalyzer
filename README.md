@@ -1,0 +1,74 @@
+# DiskSpaceAnalyzer
+
+[![CI](https://github.com/PFalkowski/DiskSpaceAnalyzer/actions/workflows/ci.yml/badge.svg)](https://github.com/PFalkowski/DiskSpaceAnalyzer/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/PFalkowski/DiskSpaceAnalyzer/actions/workflows/codeql.yml/badge.svg)](https://github.com/PFalkowski/DiskSpaceAnalyzer/actions/workflows/codeql.yml)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=PFalkowski_DiskSpaceAnalyzer&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=PFalkowski_DiskSpaceAnalyzer)
+[![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![Platform](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)](#)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://choosealicense.com/licenses/mit/)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/piotrfalkowski)
+
+A simple, interactive console tool to find what is eating your disk space, then drill into the
+biggest folders and files — WinDirStat-style, but keyboard-only. **Read-only:** it never deletes
+or moves anything; it can open Explorer so you do the cleanup yourself.
+
+## Build & run
+
+```
+dotnet build
+dotnet run --project DiskSpaceAnalyzer -- "C:\"
+```
+
+- With no argument it scans the drive it is running from.
+- Pass a path to scan just that folder: `dotnet run --project DiskSpaceAnalyzer -- "C:\Users\me"`.
+
+It walks the whole tree (a nearly-full 1 TB drive takes a few minutes — this reads the filesystem
+rather than the raw NTFS MFT), showing a live progress line, then drops you into the explorer.
+
+## Exploring
+
+Each screen shows the drive's free space, the current folder's total, and its biggest child
+folders and files ranked by size with a proportional bar:
+
+```
+  1. [##############]    16.78 MiB  [DIR ] Extensions.Standard.Test
+  6. [#.............]     4.55 KiB  [FILE] .gitignore
+```
+
+Commands:
+
+| Input   | Action                                       |
+|---------|----------------------------------------------|
+| `<#>`   | enter that folder (or show a file's details) |
+| `U`     | go up to the parent folder                   |
+| `O`     | reveal the current folder in Explorer        |
+| `O<#>`  | reveal that item (file/folder) in Explorer   |
+| `Q`     | quit                                         |
+
+A `!` after an entry means some items in it could not be read (e.g. access-denied system
+folders); those are skipped and never block the scan.
+
+## How it works
+
+- `Scanning/DirectoryScanner` walks the tree, parallelising across the root's big subtrees.
+  Junctions/symlinks (reparse points) are counted as zero and never recursed into, so there are
+  no loops or double-counted mounted volumes; all I/O errors are swallowed and flagged.
+- Only **directories** are kept in memory (a full drive has millions of files); a folder's
+  immediate files are enumerated on demand when you open it.
+- Human-readable sizes and durations come from the `Extensions.Standard` package
+  (`AsMemory()`, `AsTime()`); the spinner/prompt helpers from `ConsoleUserInteractionHelper`.
+
+## Contributing
+
+Issues and pull requests are welcome. `dotnet test` must stay green; CI runs build + tests on
+every push and PR. Static analysis runs via CodeQL (out of the box) and SonarCloud (see
+[SONAR_SETUP.md](SONAR_SETUP.md) for the one-time token setup).
+
+## License
+
+[MIT](LICENSE) © Piotr Falkowski
+
+## Support
+
+If this saved you some disk space (or time), you can
+[buy me a coffee](https://buymeacoffee.com/piotrfalkowski) ☕

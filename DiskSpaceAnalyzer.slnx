@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="DiskSpaceAnalyzer.Tests/DiskSpaceAnalyzer.Tests.csproj" />
+  <Project Path="DiskSpaceAnalyzer/DiskSpaceAnalyzer.csproj" />
+</Solution>
