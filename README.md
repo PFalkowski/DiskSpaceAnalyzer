@@ -12,6 +12,26 @@ A simple, interactive console tool to find what is eating your disk space, then 
 biggest folders and files — WinDirStat-style, but keyboard-only. **Read-only:** it never deletes
 or moves anything; it can open Explorer so you do the cleanup yourself.
 
+## Download
+
+Each release has single-file binaries that need no .NET install:
+
+| File | Platform | Size |
+|------|----------|------|
+| `DiskSpaceAnalyzer-<tag>-win-x64.exe` | Windows x64 | about 13 MiB |
+| `DiskSpaceAnalyzer-<tag>-linux-x64` | Linux x64 | about 15 MiB |
+| `DiskSpaceAnalyzer-<tag>-osx-arm64` | macOS on Apple silicon | about 14 MiB |
+
+Check the download against `SHA256SUMS.txt` from the same release (run it in the folder with both files):
+
+```
+sha256sum --ignore-missing -c SHA256SUMS.txt
+```
+
+On Windows PowerShell, compare `(Get-FileHash <file>).Hash` with the line for that file. On Linux and
+macOS, run `chmod +x` on the file first. The binaries are not code-signed, so macOS and Windows may
+warn on first run.
+
 ## Build & run
 
 ```
